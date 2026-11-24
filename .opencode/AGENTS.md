@@ -107,10 +107,16 @@ with per-window-class overrides in `keyd/app.conf`.
 |---|---|---|
 | Cmd-labelled | `layer(cmd)`; `[cmd:C]` maps `w = C-w`, `c = C-c`, … | `CTRL` |
 | Ctrl-labelled | `leftmeta` | `SUPER` |
-| CapsLock | `rightcontrol` | `CTRL` |
+| CapsLock | `layer(control)` | `CTRL` |
 
 So `SUPER + <key>` in `hypr/bindings.lua` is typed as **physical Ctrl**, and can
 never collide with a Cmd shortcut — those arrive as plain `Ctrl`.
+
+CapsLock must stay `layer(control)`, not `rightcontrol`. Both act as Ctrl to
+applications, but only the layer form enters keyd's `control` layer, which is
+what makes `control.<key>` bindings in `keyd/app.conf` fire at all — with
+`rightcontrol` they are silently dead. Check with `keyd listen`, which prints
+each layer as it activates: pressing CapsLock must log `+control`.
 
 ### Hyprland (Linux)
 
@@ -147,10 +153,11 @@ Located in `scripts/`. Should be cross-platform where possible.
 - Do not end a turn by offering to stage or commit, and do not close with a
   summary of which files were changed or added. `git status` already shows the
   user that; repeating it is noise.
-- Read-only inspection (`git status`, `git log`, `git diff`) is fine and often
-  useful — e.g. confirming an edit landed, or checking whether a file is
-  tracked before treating it as disposable. Use it to inform your own work, not
-  to narrate back.
+- Read-only inspection (`git status`, `git log`, `git diff`, `git show`) is for
+  forensics only: something has gone wrong and you need history to find out
+  what changed. Not to confirm your own edits landed, not to check the state of
+  the tree, not to narrate anything back. Outside forensics, act as though git
+  is not there.
 
 ## Scripts (additional notes)
 
