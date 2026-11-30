@@ -12,7 +12,14 @@ command = "git ls-files --modified --others --exclude-standard"
 # columns when its output is not a terminal, so compute the width here. The
 # portrait layout below makes the preview span the full terminal:
 #   inner = cols - 4   (2 borders + padding + scrollbar)
-command = "bash -c 'w=$(tput cols 2>/dev/null || echo 160); w=$(( ${w:-160} - 4 )); if git ls-files --error-unmatch \"$1\" >/dev/null 2>&1; then git diff --color=always -- \"$1\" | delta --side-by-side --paging=never --width=\"$w\"; else bat --color=always --style=numbers \"$1\"; fi' -- {}"
+#
+# Width source order: $COLUMNS, then `stty size`, then 160. NOT `tput cols`:
+# tput reads the terminfo `cols#80` default when stdout is piped (as it is
+# inside tv's preview), so it always returns 80 here and squishes delta to
+# ~76 columns even on a huge terminal. (Empirically inside tv's preview on
+# macOS/tmux: tput=80 but $COLUMNS=<pane width>, `stty size`=<rows> <pane
+# width>.) `$COLUMNS` reflects the pane; portrait makes preview ~full width.
+command = "bash -c 'w=${COLUMNS:-}; [ -n \"$w\" ] || w=$(stty size 2>/dev/null | cut -d\" \" -f2); [ -n \"$w\" ] || w=160; case \"$w\" in (*[!0-9]*) w=160;; esac; w=$(( w - 4 )); [ \"$w\" -lt 8 ] && w=8; if git ls-files --error-unmatch \"$1\" >/dev/null 2>&1; then git diff --color=always -- \"$1\" | delta --side-by-side --paging=never --width=\"$w\"; else bat --color=always --style=numbers \"$1\"; fi' -- {}"
 
 [ui]
 # Horizontal bar split: results on top, diff underneath, so the side-by-side
