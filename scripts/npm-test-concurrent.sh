@@ -30,6 +30,18 @@
 
 set -u
 
+# --- platform -------------------------------------------------------------
+# Only Omarchy needs the resource guards. Omarchy runs on a memory-tight,
+# swap-sensitive box, so there the four panes run inside a shared systemd
+# slice (see ntc-slot.sh RESOURCE CONFINEMENT) and test:server is pinned to a
+# small TEST_WORKERS. On macOS -- a beefy M3 with no systemd -- that load
+# guarding is dead weight, so each pane runs its bare suite command only.
+if [[ "$(uname)" == "Darwin" ]]; then
+    IS_MAC=1
+else
+    IS_MAC=0
+fi
+
 WINDOW_NAME="Test Suite"
 
 # Status glyph shown in the tmux window name while the suites run. The pass and
@@ -37,10 +49,19 @@ WINDOW_NAME="Test Suite"
 # nf-md-timer_sand. Verified present in the Nerd Font actually in use.
 GLYPH_PENDING=$'\Uf051b'
 
-CMD_TOP_LEFT="env TEST_WORKERS=${NTC_TEST_WORKERS:-2} npm run test:server"
-CMD_TOP_RIGHT="npm run test:client"
-CMD_BOTTOM_RIGHT="${NTC_LINT_CMD:-${${0:A:h}/#$HOME/~}/ntc-lint.sh}"
-CMD_BOTTOM_LEFT="npm run test:shared"
+if (( IS_MAC )); then
+    # macOS: bare suites, no resource guards.
+    CMD_TOP_LEFT="npm run test:server"
+    CMD_TOP_RIGHT="npm run test:client"
+    CMD_BOTTOM_RIGHT="${NTC_LINT_CMD:-npm run lint}"
+    CMD_BOTTOM_LEFT="npm run test:shared"
+else
+    # Omarchy/Linux: keep the load guards.
+    CMD_TOP_LEFT="env TEST_WORKERS=${NTC_TEST_WORKERS:-2} npm run test:server"
+    CMD_TOP_RIGHT="npm run test:client"
+    CMD_BOTTOM_RIGHT="${NTC_LINT_CMD:-${${0:A:h}/#$HOME/~}/ntc-lint.sh}"
+    CMD_BOTTOM_LEFT="npm run test:shared"
+fi
 
 SLOT_TOP_LEFT=server
 SLOT_TOP_RIGHT=client
@@ -77,7 +98,14 @@ done
 # specified at creation with new-window"). That is what keeps the global
 # `automatic-rename on` / `#{b:pane_current_path}` in tmux_omarchy.conf from
 # overwriting the status glyph a moment later.
-p1=$(tmux new-window   -P -F '#{pane_id}' -n "$GLYPH_PENDING $WINDOW_NAME" -c "$PWD") || exit 1
+# On Omarchy ntc-slot.sh clears/flips the glyph as suites finish; on macOS
+# (bare commands, no wrapper) just name the window plainly.
+if (( IS_MAC )); then
+    wname="$WINDOW_NAME"
+else
+    wname="$GLYPH_PENDING $WINDOW_NAME"
+fi
+p1=$(tmux new-window   -P -F '#{pane_id}' -n "$wname" -c "$PWD") || exit 1
 p2=$(tmux split-window -P -F '#{pane_id}' -h -c "$PWD" -t "$p1")       || exit 1
 p3=$(tmux split-window -P -F '#{pane_id}' -v -c "$PWD" -t "$p2")       || exit 1
 p4=$(tmux split-window -P -F '#{pane_id}' -v -c "$PWD" -t "$p1")       || exit 1
@@ -140,10 +168,19 @@ slot_disp="${slot_script/#$HOME/~}"
 # Wrapped in ntc-slot.sh, which passes output and exit status straight through.
 # The wrapper is part of the recalled line on purpose: up-arrow + Enter re-runs
 # the suite AND re-arms the notification.
-tmux send-keys -t "$tl" "$slot_disp $SLOT_TOP_LEFT -- $CMD_TOP_LEFT"         C-m
-tmux send-keys -t "$tr" "$slot_disp $SLOT_TOP_RIGHT -- $CMD_TOP_RIGHT"       C-m
-tmux send-keys -t "$bl" "$slot_disp $SLOT_BOTTOM_LEFT -- $CMD_BOTTOM_LEFT"   C-m
-tmux send-keys -t "$br" "$slot_disp $SLOT_BOTTOM_RIGHT -- $CMD_BOTTOM_RIGHT" C-m
+if (( IS_MAC )); then
+    # macOS: send the bare suite command only -- no ntc-slot wrapper, no
+    # resource confinement, no TEST_WORKERS cap.
+    tmux send-keys -t "$tl" "$CMD_TOP_LEFT"     C-m
+    tmux send-keys -t "$tr" "$CMD_TOP_RIGHT"    C-m
+    tmux send-keys -t "$bl" "$CMD_BOTTOM_LEFT"  C-m
+    tmux send-keys -t "$br" "$CMD_BOTTOM_RIGHT" C-m
+else
+    tmux send-keys -t "$tl" "$slot_disp $SLOT_TOP_LEFT -- $CMD_TOP_LEFT"         C-m
+    tmux send-keys -t "$tr" "$slot_disp $SLOT_TOP_RIGHT -- $CMD_TOP_RIGHT"       C-m
+    tmux send-keys -t "$bl" "$slot_disp $SLOT_BOTTOM_LEFT -- $CMD_BOTTOM_LEFT"   C-m
+    tmux send-keys -t "$br" "$slot_disp $SLOT_BOTTOM_RIGHT -- $CMD_BOTTOM_RIGHT" C-m
+fi
 
 # Synchronize so one up-arrow + Enter re-runs all four suites at once, each
 # pane replaying its own last command. This also means ANY typing in this
@@ -151,13 +188,19 @@ tmux send-keys -t "$br" "$slot_disp $SLOT_BOTTOM_RIGHT -- $CMD_BOTTOM_RIGHT" C-m
 tmux set-window-option -t "$p1" synchronize-panes on >/dev/null
 
 print "Started 4 test panes in '$WINDOW_NAME' (synchronize-panes ON, M-s toggles)"
-print "Tab shows $GLYPH_PENDING while running; ding + notification when all four finish. Mute with NTC_DING=0"
+if (( IS_MAC )); then
+    print "macOS: bare suites, no resource guards, no ntc-slot wrapper (no glyph/ding/notification)."
+else
+    print "Tab shows $GLYPH_PENDING while running; ding + notification when all four finish. Mute with NTC_DING=0"
+fi
 
 # Report the resource budget the panes will actually run under. ntc-slot.sh
 # owns applying it (so up-arrow re-runs are capped too, see the long comment
 # there); this is purely so the numbers in force are visible at a glance
 # rather than having to be remembered or read out of a script.
-if [[ "${NTC_LIMITS:-1}" == "0" ]]; then
+if (( IS_MAC )); then
+    print "Resource limits: OFF (macOS, no systemd-run; nothing to confine)"
+elif [[ "${NTC_LIMITS:-1}" == "0" ]]; then
     print "Resource limits: OFF (NTC_LIMITS=0)"
 else
     print "Shared budget for all 4 panes: mem ${NTC_MEM_HIGH:-6G} soft / ${NTC_MEM_MAX:-10G} hard, swap ${NTC_SWAP_MAX:-2G}, cpu.weight ${NTC_CPU_WEIGHT:-20}"
@@ -184,6 +227,9 @@ fi
 # their pages, so summing RSS overstates the real cost by roughly 2.5x. One
 # awk over every smaps_rollup at once, rather than per-pid, so this stays
 # imperceptible at launch.
+# Omarchy only: relies on Linux /proc/<pid>/smaps_rollup and systemd-notify;
+# on macOS there is no /proc and no notify-send, so skip the sweep check.
+if (( ! IS_MAC )); then
 typeset -a stale_pup
 stale_pup=( ${(f)"$(pgrep -f '[p]uppeteer_dev_chrome_profile' 2>/dev/null)"} )
 if (( ${#stale_pup} )); then
@@ -201,4 +247,5 @@ if (( ${#stale_pup} )); then
     # miss. Notify as well, but only when there is actually something to act
     # on, so this never becomes noise on a clean machine.
     notify-send -a ntc -u low "ntc: leaked browsers" "$msg" 2>/dev/null || true
+fi
 fi
