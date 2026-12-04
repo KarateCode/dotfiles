@@ -50,6 +50,12 @@ bindkey '/' _delim_expand
 
 bindkey '^I' _jump_abbr
 
+# Ctrl-Space: expand snippet under cursor; fall back to set-mark-command on no match
+# (Ctrl-Space sends a NUL byte, '^@', which zsh otherwise binds to set-mark-command)
+_expand_or_mark() { _expand_abbr || zle set-mark-command; }
+zle -N _expand_or_mark
+bindkey '^@' _expand_or_mark
+
 # Popup fzf menu to select MongoDB field names and insert at cursor
 _fzf_mongo_fields() {
     local tmp_file="/tmp/fzf_popup_selection"

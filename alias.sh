@@ -164,4 +164,8 @@ oc() {
   opencode "$@"
 }
 
+getSeed() {
+    strings "$1" | grep -m1 '"inputs"' | jq -r '.. | (.seed?, .noise_seed?) // empty'
+}
+
 # alias emacs='emacs -nw'
