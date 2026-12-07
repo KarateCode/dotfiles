@@ -21,6 +21,8 @@ alias van='~/dotfiles/scripts/emacs-editor.sh'
 alias healthySpotify='~/dotfiles/scripts/spotify_fix_playback.sh'
 # live queue view, for a pane beside spotify_player
 alias queueSpotify='~/dotfiles/scripts/spotify_queue.sh'
+# full-res superfile image previews inside tmux (passes through as-is outside it)
+alias spf='~/dotfiles/scripts/spf-tmux.py'
 alias wm='workmux'
 # open an existing worktree, resuming claude's last conversation there
 alias wmo='workmux open --continue'
