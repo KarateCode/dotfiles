@@ -220,9 +220,11 @@ bounceEnv() {
 
 # --- symEnvoyWeb ---------------------------------------------------------
 # Repoint the ~/code/envoy-web symlink at either the main checkout
-# (envoy-web-base) or one of the worktrees under envoy-web__worktrees/, then
-# cd there. Everything else -- the `e` alias, startBackEnd, bounceEnv -- goes
-# through that symlink, so this is what decides which checkout they all act on.
+# (envoy-web-base) or one of the worktrees under envoy-web__worktrees/. It
+# deliberately leaves the current directory alone: some scripts misbehave when
+# started from a path that goes through a symlink. Everything else -- the `e`
+# alias, startBackEnd, bounceEnv -- goes through that symlink, so this is what
+# decides which checkout they all act on.
 symEnvoyWeb() {
     local selected target
     local yellow="" red="" green="" cyan="" reset=""
@@ -290,10 +292,6 @@ symEnvoyWeb() {
     ln -s "$target" "$ENVOY_WEB" || return 1
     printf '%sCreated symlink:%s %s -> %s%s%s\n' \
         "$green" "$reset" "$ENVOY_WEB" "$cyan" "$target" "$reset"
-
-    # Plain cd, not cd -P: staying on the logical ~/code/envoy-web path is the
-    # point of the symlink, and bounceEnv's `cd ~/code/envoy-web` relies on it.
-    cd "$ENVOY_WEB" || return 1
 }
 
 # --- startFeatureBranch --------------------------------------------------
