@@ -35,8 +35,10 @@ if [ -z "$_id" ]; then
     exit 1
 fi
 
-# Query MongoDB and save to temp file
-temp_file=$(mktemp --suffix=.json)
+# Query MongoDB and save to temp file. A temp dir rather than `mktemp
+# --suffix=.json`: --suffix is GNU-only and macOS's BSD mktemp rejects it.
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/editor.XXXXXX") || exit 1
+temp_file="$work_dir/$collection_name-$_id.json"
 result=$(mongosh --quiet "mongodb://localhost:27017/$DATABASE_NAME" --eval "
     const doc = db.getCollection('$collection_name').findOne({ _id: ObjectId('$_id') });
     if (doc) {
@@ -55,7 +57,7 @@ if [ -n "$result" ]; then
 
     # Pass the update script as a file rather than --eval: Linux caps a single
     # argv entry at 128 KiB (MAX_ARG_STRLEN), which large documents exceed.
-    script_file=$(mktemp --suffix=.js)
+    script_file="$work_dir/update.js"
     cat > "$script_file" <<EOF
 const updatedDoc = $updated_doc;
 try {
@@ -84,8 +86,9 @@ EOF
         exit $rc
     fi
 
-    rm -f "$temp_file"
+    rm -rf "$work_dir"
 else
+    rm -rf "$work_dir"
     echo "No document found with _id: $_id"
 fi
 
