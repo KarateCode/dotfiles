@@ -294,6 +294,37 @@ symEnvoyWeb() {
         "$green" "$reset" "$ENVOY_WEB" "$cyan" "$target" "$reset"
 }
 
+# --- clientPatchJobRunner ------------------------------------------------
+# Point every Client in the local $NAMING_PREFIX database at the local
+# checkout so background-job-runner works locally: read integration files from
+# ~/code/envoy-web and leave them in place instead of moving them.
+clientPatchJobRunner() {
+    local yellow="" red="" green="" reset=""
+    if [ -t 1 ]; then
+        yellow=$'\033[33m'; red=$'\033[31m'; green=$'\033[32m'; reset=$'\033[0m'
+    fi
+
+    if [ -z "${NAMING_PREFIX:-}" ]; then
+        printf '%sError:%s NAMING_PREFIX not set -- run select_env first\n' "$red" "$reset" >&2
+        return 1
+    fi
+    if ! command -v mongosh >/dev/null 2>&1; then
+        printf '%sclientPatchJobRunner: mongosh not found%s\n' "$red" "$reset" >&2
+        return 1
+    fi
+
+    printf '\n%sPatching client records in %s for local runs of background-job-runner...%s\n' \
+        "$yellow" "$NAMING_PREFIX" "$reset"
+    mongosh "$NAMING_PREFIX" --quiet --eval "
+        const r = db.Client.updateMany({}, {\$set: {
+            'config.integrationMoveFiles': false,
+            'config.integrationSrcPath': '$ENVOY_WEB'
+        }});
+        print('matched ' + r.matchedCount + ', modified ' + r.modifiedCount);
+    " || return 1
+    printf '%sDone!%s\n\n' "$green" "$reset"
+}
+
 # --- startFeatureBranch --------------------------------------------------
 # The whole "start a ticket" routine in one command: refresh develop in the
 # main checkout, run `ds start-feature-branch` to pick a Jira ticket and cut
