@@ -62,6 +62,7 @@ alias ms="~/dotfiles/scripts/mongo_shell_inline.sh"
 alias msf="~/dotfiles/scripts/mongo_shell_file.sh"
 alias mt='~/dotfiles/scripts/mongo_tui_launch.sh'
 alias editor='~/dotfiles/scripts/editor.sh'
+alias snippets='~/dotfiles/scripts/snippets-list.sh'
 alias deleteMany='~/dotfiles/scripts/select_from_table.sh'
 alias colorCsv='bat -l yaml --style=plain'
 
