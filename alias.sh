@@ -65,6 +65,10 @@ alias editor='~/dotfiles/scripts/editor.sh'
 alias deleteMany='~/dotfiles/scripts/select_from_table.sh'
 alias colorCsv='bat -l yaml --style=plain'
 
+# slk in a transparent Ghostty window. Shared with the Omarchy menu entry,
+# which runs in non-interactive bash and so cannot call an alias.
+alias slkg='~/dotfiles/scripts/slkg.sh'
+
 alias ds='node ~/code/tools-and-infrastructure/webdev-tools/menu.js'
 alias onering='~/code/tools-and-infrastructure/scripts/developer/one-ring/onering.sh'
 
@@ -93,10 +97,6 @@ if [[ "$(uname)" == "Linux" ]]; then
     # Required after editing emacs/ -- the daemon only reads init.el at startup.
     # systemd owns it here, so do not pkill (Restart=on-failure would race a second daemon).
     alias bounceEmacs='systemctl --user restart emacs'
-
-    # slk in a transparent Ghostty window. Shared with the Omarchy menu entry,
-    # which runs in non-interactive bash and so cannot call an alias.
-    alias slkg='~/dotfiles/scripts/slkg.sh'
 
     # fzf picker for the audio output; '*' marks the one in use.
     alias audio='~/dotfiles/scripts/audio_output_fzf.sh'
