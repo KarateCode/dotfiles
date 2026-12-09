@@ -77,6 +77,12 @@ keybind = ctrl+shift+y=text:\x1b[126;9z
 keybind = ctrl+shift+,=unbind
 keybind = ctrl+shift+,=text:\x1b[127;9z
 
+# --- Tmux scrollback: top ("home"), page up, page down ---
+# tmux.conf binds these as User4 / User5 / User6.
+keybind = ctrl+shift+h=text:\x1b[128;9z
+keybind = ctrl+shift+i=text:\x1b[129;9z
+keybind = ctrl+shift+k=text:\x1b[130;9z
+
 # --- Ghostty functions ---
 keybind = super+i=inspector:toggle
 keybind = super+r=reload_config
