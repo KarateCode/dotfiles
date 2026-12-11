@@ -325,6 +325,38 @@ clientPatchJobRunner() {
     printf '%sDone!%s\n\n' "$green" "$reset"
 }
 
+# --- dumpToLocal ---------------------------------------------------------
+# Refresh the local copy of the CURRENTLY selected environment's database,
+# then check its indexes. Deliberately does not run select_env or bounceEnv:
+# pick the env first (se / select_env), and this acts on that.
+#
+# `ds` is an alias and aliases don't expand inside functions, hence calling
+# menu.js through node. $DATABASE_NAME doubles as dump-to-local's env name --
+# it restores into a local database named after that env.
+#
+# check-db-indexes runs from the real checkout path (cd -P), not through the
+# ~/code/envoy-web symlink; some scripts misbehave when started via it.
+dumpToLocal() {
+    local menu="$ENVOY_TOOLS/webdev-tools/menu.js"
+    local yellow="" red="" green="" reset=""
+    if [ -t 1 ]; then
+        yellow=$'\033[33m'; red=$'\033[31m'; green=$'\033[32m'; reset=$'\033[0m'
+    fi
+
+    if [ -z "${DATABASE_NAME:-}" ]; then
+        printf '%sError:%s DATABASE_NAME not set -- run select_env first\n' "$red" "$reset" >&2
+        return 1
+    fi
+    _envoy_check node npm || return 1
+
+    printf '%sDumping to local: %s%s\n' "$yellow" "$DATABASE_NAME" "$reset"
+    node "$menu" dump-to-local "$DATABASE_NAME" || return 1
+
+    printf '\n%sChecking DB indexes...%s\n' "$yellow" "$reset"
+    (cd -P "$ENVOY_WEB" && npm run task check-db-indexes) || return 1
+    printf '%sDone!%s\n' "$green" "$reset"
+}
+
 # --- startFeatureBranch --------------------------------------------------
 # The whole "start a ticket" routine in one command: refresh develop in the
 # main checkout, run `ds start-feature-branch` to pick a Jira ticket and cut
