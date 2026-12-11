@@ -1,0 +1,92 @@
+-- Migrated from tmux, Herdr and Ghostty.
+
+-- Emacs keys, mirroring the text: keybinds in ghostty/config_macos. Writes the
+-- escape sequence that init.el decodes (input-decode-map) to the focused terminal.
+-- Several of these replace Rex defaults (cmd+c copy, cmd+d split right,
+-- shift+cmd+enter zoom, alt+cmd+up/down pane focus), same as in Ghostty.
+local function send_text(data)
+  return function(ctx)
+    rex.block.call("com.superlogical.terminal", "write", {
+      block_id = ctx.block_id,
+      data = data,
+    })
+    return true
+  end
+end
+
+rex.bind("cmd+z", send_text("\27[108;9z"))                 -- [cmd-z]
+rex.bind("shift+cmd+z", send_text("\27[109;9z"))           -- [cmd-shift-z]
+rex.bind("cmd+d", send_text("\27[110;9z"))                 -- [cmd-d]
+rex.bind("cmd+enter", send_text("\27[111;9z"))             -- [cmd-enter] -> insert-line
+rex.bind("shift+cmd+enter", send_text("\27[111;10z"))      -- [cmd-shift-enter] -> insert-line-above
+rex.bind("shift+cmd+f", send_text("\27[113;9z"))           -- [cmd-shift-f]
+rex.bind("cmd+j", send_text("\27[114;9z"))                 -- [cmd-j]
+rex.bind("alt+cmd+up", send_text("\27[115;9z"))            -- [cmd-ctrl-up]
+rex.bind("alt+cmd+down", send_text("\27[116;9z"))          -- [cmd-ctrl-down]
+rex.bind("ctrl+shift+backspace", send_text("\27[117;9z"))  -- [C-S-backspace]
+rex.bind("cmd+c", send_text("\27[118;9z"))                 -- [cmd-c]
+rex.bind("cmd+s", send_text("\27[119;9z"))                 -- [cmd-s]
+rex.bind("cmd+x", send_text("\27[120;9z"))                 -- [cmd-x]
+rex.bind("ctrl+,", send_text("\27[121;9z"))
+rex.bind("cmd+e", send_text("\27[122;9z"))                 -- [cmd-e]
+rex.bind("cmd+l", send_text("\27[123;9z"))
+
+-- Pass ctrl+shift+up/down through to emacs (move line) instead of moving tabs
+rex.unbind("ctrl+shift+up")
+rex.unbind("ctrl+shift+down")
+
+-- cmd+k clears the terminal; the session picker moves to shift+cmd+k
+rex.bind("cmd+k", "com.superlogical.terminal.clear")
+rex.bind("shift+cmd+k", "session.switch")
+
+-- tmux (~/.config/tmux/tmux.conf)
+rex.bind("ctrl+a>ctrl+a", "pane.send_key", { key = "ctrl+a" })
+rex.bind("ctrl+left", "pane.focus", { direction = "left" })
+rex.bind("ctrl+right", "pane.focus", { direction = "right" })
+rex.bind("ctrl+up", "pane.focus", { direction = "up" })
+rex.bind("ctrl+down", "pane.focus", { direction = "down" })
+rex.bind("ctrl+a>ctrl+h", "pane.focus", { direction = "left" })
+rex.bind("ctrl+a>ctrl+l", "pane.focus", { direction = "right" })
+rex.bind("ctrl+a>ctrl+k", "pane.focus", { direction = "up" })
+rex.bind("ctrl+a>ctrl+j", "pane.focus", { direction = "down" })
+rex.bind("ctrl+a>-", "pane.split", { direction = "down" })
+rex.bind("ctrl+a>\\", "pane.split", { direction = "right" })
+rex.bind("ctrl+a>alt+s", "pane.send_key", { key = "alt+s" })
+rex.bind("ctrl+a>q", "client.config.reload")
+rex.bind("ctrl+a>r", "client.tab.rename")
+rex.bind("ctrl+a>,", "client.tab.rename")
+rex.bind("ctrl+a>c", "client.tab.new")
+rex.bind("ctrl+a>k", "client.tab.close")
+rex.bind("ctrl+a>z", "pane.zoom")
+rex.bind("alt+1", "client.tab.goto", { index = 1 })
+rex.bind("alt+2", "client.tab.goto", { index = 2 })
+rex.bind("alt+3", "client.tab.goto", { index = 3 })
+rex.bind("alt+4", "client.tab.goto", { index = 4 })
+rex.bind("alt+5", "client.tab.goto", { index = 5 })
+rex.bind("alt+6", "client.tab.goto", { index = 6 })
+rex.bind("alt+7", "client.tab.goto", { index = 7 })
+rex.bind("alt+8", "client.tab.goto", { index = 8 })
+rex.bind("alt+9", "client.tab.goto", { index = 9 })
+rex.bind("ctrl+a>shift+r", "session.rename")
+rex.bind("ctrl+a>shift+c", "session.new")
+rex.bind("ctrl+a>shift+k", "session.close")
+rex.bind("ctrl+a>ctrl+p", "session.previous")
+rex.bind("ctrl+a>ctrl+n", "session.next")
+
+-- Herdr (~/.config/herdr/config.toml)
+rex.bind("f2", "client.tab.previous")
+rex.bind("f3", "client.tab.next")
+rex.bind("ctrl+a>ctrl+x", "client.tab.close")
+
+rex.bind("alt+cmd+left", "client.tab.previous")
+rex.bind("alt+cmd+right", "client.tab.next")
+
+-- Ghostty (~/Library/Application Support/com.mitchellh.ghostty/config)
+rex.bind("shift+cmd+v", "pane.paste")
+rex.bind("pageup", "pane.send_key", { key = "pageup" })
+rex.bind("pagedown", "pane.send_key", { key = "pagedown" })
+rex.bind("shift+home", "client.scroll.top")
+rex.bind("shift+end", "client.scroll.bottom")
+rex.bind("home", "pane.send_key", { key = "home" })
+rex.bind("end", "pane.send_key", { key = "end" })
+rex.bind("cmd+r", "client.config.reload")

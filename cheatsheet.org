@@ -143,6 +143,7 @@ Has a 'Share' airdrop replacement thingie!!!
 omacut is video editing
 can download videos from the internet
 Aether is preinstalled and will create a whole theme based on a wallpaper you give it
+fastfetch # shows omarchy versions/font/other helpful things
 Double-click header bar makes it transparent
 ** keyd:
 located at /etc/keyd/default.conf
