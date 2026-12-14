@@ -27,8 +27,8 @@ hl.config({
 --     -- Start with numlock on by default.
 --     numlock_by_default = true,
 --
---     -- Increase sensitivity for mouse/trackpad (default: 0).
---     sensitivity = 0.35,
+--     -- Adjust sensitivity for mouse/trackpad (default: 0, range -1.0 to 1.0).
+       sensitivity = -0.2,
 --
 --     -- Turn off mouse acceleration (default: adaptive).
 --     accel_profile = "flat",

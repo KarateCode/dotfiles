@@ -238,6 +238,53 @@ end
 hl.on("window.active", sync_chromium_tab_binds)
 sync_chromium_tab_binds()
 
+-- CapsLock + N -> Down in Chromium, for list navigation in Google Keep.
+-- Chromium reserves Ctrl+N for New Window and never passes it to the page
+-- (https://issues.chromium.org/41081444), so the key has to be replaced before
+-- Chromium sees it. keyd cannot do it: a control.* binding there would require
+-- CapsLock to emit Control_L, which breaks C-SPC in Emacs.
+--
+-- Enabled only while CapsLock (Control_R) is held and Chromium is focused, so
+-- Cmd+N still opens a New Window and C-n is untouched elsewhere. Defaults to
+-- disabled, so a missed event costs Keep navigation, never a swallowed C-n.
+-- mods = "" sends a bare Down even though Ctrl is physically held.
+local keep_down_bind = hl.bind("CTRL + N", function()
+    hl.dispatch(hl.dsp.send_shortcut({
+        mods = "",
+        key = "Down",
+        window = "activewindow",
+    }))
+end, {
+    description = "Chromium: move down (CapsLock+N)",
+})
+
+local keep_down_enabled = false
+local keep_down_chromium = false
+keep_down_bind:set_enabled(false)
+
+local function sync_keep_down_bind()
+    local want = keep_down_chromium and (hl.is_key_down("Control_R") == true)
+
+    if want ~= keep_down_enabled then
+        keep_down_enabled = want
+        keep_down_bind:set_enabled(want)
+    end
+end
+
+-- The focused class is cached rather than queried per keystroke, which this
+-- handler runs on.
+hl.on("input.keyboard.key", sync_keep_down_bind)
+
+hl.on("window.active", function()
+    local win = hl.get_active_window()
+    keep_down_chromium = (win ~= nil and win.class == "chromium")
+    sync_keep_down_bind()
+end)
+
+local initial_win = hl.get_active_window()
+keep_down_chromium = (initial_win ~= nil and initial_win.class == "chromium")
+sync_keep_down_bind()
+
 -- Omarchy menu on LEFT Ctrl + SPACE (SUPER + SPACE is deliberately kept too).
 --
 -- Hyprland matches modifiers as a bitmask, so a plain "CTRL + SPACE" bind

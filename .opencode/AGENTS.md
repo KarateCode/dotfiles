@@ -107,16 +107,21 @@ with per-window-class overrides in `keyd/app.conf`.
 |---|---|---|
 | Cmd-labelled | `layer(cmd)`; `[cmd:C]` maps `w = C-w`, `c = C-c`, … | `CTRL` |
 | Ctrl-labelled | `leftmeta` | `SUPER` |
-| CapsLock | `layer(control)` | `CTRL` |
+| CapsLock | `rightcontrol` | `CTRL` |
 
 So `SUPER + <key>` in `hypr/bindings.lua` is typed as **physical Ctrl**, and can
 never collide with a Cmd shortcut — those arrive as plain `Ctrl`.
 
-CapsLock must stay `layer(control)`, not `rightcontrol`. Both act as Ctrl to
-applications, but only the layer form enters keyd's `control` layer, which is
-what makes `control.<key>` bindings in `keyd/app.conf` fire at all — with
-`rightcontrol` they are silently dead. Check with `keyd listen`, which prints
-each layer as it activates: pressing CapsLock must log `+control`.
+CapsLock must stay `rightcontrol`, and the left/right split is load-bearing:
+CapsLock emits `Control_R` while the Cmd key emits `Control_L` via `[cmd:C]`.
+`hypr/bindings.lua` keys off that difference with `hl.is_key_down("Control_L")`
+to put the Omarchy menu on Cmd+Space while leaving C-SPC for Emacs. Making
+CapsLock `layer(control)` merges the two and steals C-SPC.
+
+A consequence: `control.<key>` bindings in `keyd/app.conf` never fire, because
+`rightcontrol` does not enter keyd's `control` layer. Scope a key to one app by
+window class in Hyprland instead — see the Chromium binds in `hypr/bindings.lua`
+that enable only while that class has focus.
 
 ### Hyprland (Linux)
 

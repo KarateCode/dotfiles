@@ -227,6 +227,8 @@ workmux merge feature/forecasting-css # when cd'd into base feature branch was a
 a # next unread channel
 * Superfile
 TUI replacement for Finder!
+f to toggle preview
+F to show/hide footer
 * Yassnippets
 Run with M-shift-: #
 (message "Snippet dir: ~/.emacs.d/private/snippets/%s/" major-mode)
