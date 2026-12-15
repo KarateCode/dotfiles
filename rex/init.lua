@@ -61,6 +61,57 @@ rex.action{
 }
 rex.bind("alt+cmd+n", "float_centered_shell")
 
+-- Like tmux's `prefix C-r`: enter copy mode and start a backward search.
+rex.action{
+  name  = "copy_mode_search_backward",
+  title = "Copy Mode: Search Backward",
+  run   = function()
+    rex.client.queue("pane.copy_mode.enter")
+    rex.client.queue("pane.copy_mode.search", { direction = "backward" })
+  end,
+}
+rex.bind("ctrl+a>ctrl+r", "copy_mode_search_backward")
+
+-- Like tmux's M-v: full-screen programs (emacs) get M-v as usual; anywhere else,
+-- enter copy mode and scroll up half a page.
+rex.action{
+  name  = "copy_mode_half_page_up",
+  title = "Copy Mode: Half Page Up",
+  run   = function(ctx)
+    local terminal = "com.superlogical.terminal"
+    local modes = rex.block.call(terminal, "modes", { block_id = ctx.block_id })
+    if modes and modes.screen == "alternate" then
+      rex.block.call(terminal, "write", { block_id = ctx.block_id, data = "\27v" })
+      return
+    end
+    rex.client.queue("pane.copy_mode.enter")
+    rex.client.queue("pane.copy_mode.move", { to = "half_page_up" })
+  end,
+}
+rex.bind("alt+v", "copy_mode_half_page_up")
+
+-- Copy mode keys (the "copy" mode). search_again is relative to the last
+-- search's direction, which is backward when started with ctrl+a>ctrl+r.
+rex.bind("copy/ctrl+g", "pane.copy_mode.exit")
+rex.bind("copy/ctrl+space", "pane.copy_mode.select", { mode = "char" })
+rex.bind("copy/ctrl+w", "pane.copy_mode.yank")
+rex.bind("copy/ctrl+k", "pane.copy_mode.copy_to_line_end")
+rex.bind("copy/ctrl+n", "pane.copy_mode.move", { to = "down" })
+rex.bind("copy/ctrl+p", "pane.copy_mode.move", { to = "up" })
+rex.bind("copy/ctrl+f", "pane.copy_mode.move", { to = "right" })
+rex.bind("copy/ctrl+b", "pane.copy_mode.move", { to = "left" })
+rex.bind("copy/alt+f", "pane.copy_mode.move", { to = "word_end" })
+rex.bind("copy/alt+b", "pane.copy_mode.move", { to = "word_backward" })
+rex.bind("copy/alt+v", "pane.copy_mode.move", { to = "half_page_up" })
+rex.bind("copy/ctrl+v", "pane.copy_mode.move", { to = "half_page_down" })
+rex.bind("copy/ctrl+e", "pane.copy_mode.move", { to = "line_end" })
+-- ctrl+a is the prefix, so start-of-line is ctrl+a ctrl+a, like send-prefix in tmux.
+-- (It pops Rex's "copy" bindings panel, which is harmless; binding plain ctrl+a
+-- instead would lose the prefix commands while in copy mode.)
+rex.bind("copy/ctrl+a>ctrl+a", "pane.copy_mode.move", { to = "line_start" })
+rex.bind("copy/ctrl+r", "pane.copy_mode.search_again", { direction = "same" })
+rex.bind("copy/ctrl+s", "pane.copy_mode.search_again", { direction = "opposite" })
+
 -- Pass ctrl+shift+up/down through to emacs (move line) instead of moving tabs
 rex.unbind("ctrl+shift+up")
 rex.unbind("ctrl+shift+down")
@@ -88,6 +139,7 @@ rex.bind("ctrl+a>,", "client.tab.rename")
 rex.bind("ctrl+a>c", "client.tab.new")
 rex.bind("ctrl+a>k", "client.tab.close")
 rex.bind("ctrl+a>z", "pane.zoom")
+rex.bind("ctrl+a>[", "pane.copy_mode.enter")
 rex.bind("ctrl+shift+j", "pane.resize", { direction = "left", amount = 2 })
 rex.bind("ctrl+shift+l", "pane.resize", { direction = "right", amount = 2 })
 rex.bind("ctrl+shift+y", "pane.resize", { direction = "up", amount = 2 })
