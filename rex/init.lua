@@ -31,6 +31,36 @@ rex.bind("ctrl+,", send_text("\27[121;9z"))
 rex.bind("cmd+e", send_text("\27[122;9z"))                 -- [cmd-e]
 rex.bind("cmd+l", send_text("\27[123;9z"))
 
+-- New shell in a floating pane centered in the window (42% wide x 70% tall), starting in
+-- the focused terminal's directory when it has reported one.
+rex.action{
+  name  = "float_centered_shell",
+  title = "New Centered Floating Pane",
+  run   = function(ctx)
+    local options = {}
+    if ctx.block_id then
+      local pwd = rex.block.call("com.superlogical.terminal", "pwd", {
+        block_id = ctx.block_id,
+      })
+      if pwd and pwd.pwd then
+        options.cwd = pwd.pwd
+      end
+    end
+    local _, err = rex.session.new_layer{
+      bounds = { 0.29, 0.15, 0.42, 0.7 },
+      layout = rex.layout.block{
+        flavor  = "com.superlogical.terminal.shell",
+        options = options,
+      },
+      focus  = true,
+    }
+    if err then
+      rex.log("error", "float_centered_shell: " .. tostring(err))
+    end
+  end,
+}
+rex.bind("alt+cmd+n", "float_centered_shell")
+
 -- Pass ctrl+shift+up/down through to emacs (move line) instead of moving tabs
 rex.unbind("ctrl+shift+up")
 rex.unbind("ctrl+shift+down")
