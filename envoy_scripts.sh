@@ -22,9 +22,9 @@ ENVOY_WORKTREES="${ENVOY_WORKTREES:-$ENVOY_CODE/envoy-web__worktrees}"
 ENVOY_TOOLS="${ENVOY_TOOLS:-$ENVOY_CODE/tools-and-infrastructure}"
 ENVOY_ENV_DIR="${ENVOY_ENV_DIR:-$ENVOY_TOOLS/scripts/developer/environments}"
 
-# Where the backend lives. startBackEnd creates it, bounceEnv reattaches to it,
-# so both read these rather than hardcoding the names in two places.
-ENVOY_BE_SESSION="${ENVOY_BE_SESSION:-dev-environment}"
+# Name of the backend window (tmux) / tab (Rex). startBackEnd creates it,
+# bounceEnv finds it again -- in the current session first, then in any session.
+# The session itself is never renamed, so names set by `workmux add` survive.
 ENVOY_BE_WINDOW="${ENVOY_BE_WINDOW:-BE}"
 
 # --- select_env ----------------------------------------------------------
@@ -111,15 +111,19 @@ _envoy_pick_env() {
 startBackEnd() {
     local env_name server frontend shell
 
+    # tmux first: tmux running inside Rex sets both $TMUX and $REX_BLOCK.
+    if [ -z "${TMUX:-}" ] && [ -n "${REX_BLOCK:-}" ]; then
+        _startBackEnd_rex
+        return
+    fi
     if [ -z "${TMUX:-}" ]; then
-        printf 'startBackEnd must be run from inside tmux\n' >&2
+        printf 'startBackEnd must be run from inside tmux or Rex\n' >&2
         return 1
     fi
     _envoy_check tmux fzf || return 1
     env_name=$(_envoy_pick_env) || return 1
 
     printf 'Starting backend with environment: %s\n' "$env_name"
-    tmux rename-session "$ENVOY_BE_SESSION" 2>/dev/null
 
     server=$(tmux new-window -P -F '#{pane_id}' -n "$ENVOY_BE_WINDOW" -c "$ENVOY_WEB") || return 1
     frontend=$(tmux split-window -P -F '#{pane_id}' -h -c "$ENVOY_WEB" -t "$server") || return 1
@@ -136,6 +140,100 @@ startBackEnd() {
     tmux select-pane -t "$shell"
 }
 
+# --- Rex versions of startBackEnd / bounceEnv -----------------------------
+# Same layout and names as the tmux path, built with the rex CLI. Rex "tab" =
+# tmux window, Rex "block" = tmux pane. Blocks get the labels server/frontend/
+# shell, which is what bounceEnv looks them up by (Rex labels every block
+# "shell" by default, so lookups are confined to the BE tab).
+
+# Type a command into a Rex block and press Return.
+_envoy_rex_run() {
+    rex send -b "$1" "$2" && rex send-key -b "$1" enter
+}
+
+_startBackEnd_rex() {
+    local env_name created window_id server frontend shell session_id
+
+    _envoy_check rex fzf jq || return 1
+    env_name=$(_envoy_pick_env) || return 1
+
+    printf 'Starting backend with environment: %s\n' "$env_name"
+
+    created=$(rex window new "$ENVOY_BE_WINDOW" -c "$ENVOY_WEB" --json) || return 1
+    window_id=$(printf '%s' "$created" | jq -er '.window_id') || return 1
+    server=$(printf '%s' "$created" | jq -er '.block_ids[0]') || return 1
+    rex api call -s "$server" session.set_block_label \
+        "$(jq -nc --arg b "$server" '{block_id: $b, label: "server"}')" >/dev/null
+
+    frontend=$(rex split -b "$server" --split=right -c "$ENVOY_WEB" --label frontend \
+        --focus=false --json | jq -er '.block_ids[0]') || return 1
+    # --ratio is the NEW block's share, matching tmux's `split-window -l 64%`.
+    shell=$(rex split -b "$frontend" --split=below --ratio 64 -c "$ENVOY_WEB" --label shell \
+        --focus=false --json | jq -er '.block_ids[0]') || return 1
+
+    _envoy_rex_run "$server"   "select_env $env_name; ./server/bin/run-dev-server"
+    _envoy_rex_run "$frontend" "select_env $env_name; npm run gulp -- --live-reload"
+    _envoy_rex_run "$shell"    "select_env $env_name"
+
+    rex focus "$shell" >/dev/null 2>&1
+
+    # The BE tab is already active on the server; make the Mac app show it too.
+    # That's a client action, so it needs Remote Control on in the app.
+    session_id=$(rex whoami --json | jq -r '.session_id // empty')
+    if [ -z "$session_id" ] ||
+       ! rex do session.select session_id="$session_id" window_id="$window_id" >/dev/null 2>&1; then
+        printf "startBackEnd: couldn't switch the Rex app to '%s' (is Remote Control on?)\n" \
+            "$ENVOY_BE_WINDOW" >&2
+    fi
+}
+
+# Print "<server> <frontend> <shell>" block ids from the first BE tab that has
+# all three labels -- current session first, then every other session -- or fail.
+_envoy_rex_be_blocks() {
+    local current sid
+    current=$(rex whoami --json 2>/dev/null | jq -r '.session_id // empty')
+    for sid in $current $(rex ls --json 2>/dev/null | jq -r --arg c "$current" \
+                            '.. | objects | select(has("session_id")) | .session_id | select(. != $c)' \
+                          | awk '!seen[$0]++'); do
+        rex session inspect "$sid" --json 2>/dev/null | jq -er --arg w "$ENVOY_BE_WINDOW" '
+            first(.windows[] | select(.label == $w)
+                  | [.layers[].blocks[]] as $b
+                  | [ "server", "frontend", "shell" ]
+                  | map(. as $l | first($b[] | select(.label == $l) | .block_id) // empty)
+                  | select(length == 3) | join(" "))' && return 0
+    done
+    return 1
+}
+
+_bounceEnv_rex() {
+    local selected="$1" found server frontend shell b
+
+    if ! found=$(_envoy_rex_be_blocks); then
+        printf "Error: no '%s' tab with server/frontend/shell panes in any Rex session.\n" \
+            "$ENVOY_BE_WINDOW" >&2
+        printf "  Run 'startBackEnd' first to create the backend panes.\n" >&2
+        return 1
+    fi
+    server=${found%% *}; shell=${found##* }
+    frontend=${found#* }; frontend=${frontend%% *}
+
+    printf 'Switching to: %s\n' "$selected"
+
+    rex send-key -b "$server"   ctrl+c
+    rex send-key -b "$frontend" ctrl+c
+
+    for b in "$server" "$frontend" "$shell"; do
+        _envoy_rex_run "$b" "cd $ENVOY_WEB"
+        _envoy_rex_run "$b" "select_env $selected"
+    done
+
+    # Same shared pause as the tmux path: let select_env finish exporting.
+    sleep 1
+
+    _envoy_rex_run "$server"   './server/bin/run-dev-server'
+    _envoy_rex_run "$frontend" 'npm run gulp -- --live-reload'
+}
+
 # --- bounceEnv -----------------------------------------------------------
 # Repoint an already-running backend at a different environment: interrupt the
 # dev server and gulp, re-source the env in all three panes, relaunch.
@@ -143,27 +241,38 @@ startBackEnd() {
 # Resolve one backend pane. Prefers the pane TITLE that startBackEnd sets,
 # which survives the panes being reordered or resized, and falls back to the
 # positional index for windows built before titles existed (or by tmuxinator).
-# Both a pane id (%12) and an index target (dev-environment:BE.1) are valid
-# `tmux -t` arguments, so callers do not care which came back.
+# Both a pane id (%12) and an index target (@7.1) are valid `tmux -t`
+# arguments, so callers do not care which came back. $3 is the BE window id.
 _envoy_be_pane() {
     local id
-    id=$(tmux list-panes -t "$ENVOY_BE_SESSION:$ENVOY_BE_WINDOW" \
+    id=$(tmux list-panes -t "$3" \
             -f "#{==:#{pane_title},$1}" -F '#{pane_id}' 2>/dev/null | head -1)
     if [ -n "$id" ]; then
         printf '%s\n' "$id"
     else
-        printf '%s:%s.%s\n' "$ENVOY_BE_SESSION" "$ENVOY_BE_WINDOW" "$2"
+        printf '%s.%s\n' "$3" "$2"
     fi
 }
 
-bounceEnv() {
-    local selected="$1" server frontend shell
+# Window id (@7) of the BE window: current session first, then any session.
+_envoy_be_window() {
+    { tmux list-windows    -F '#{window_id} #{window_name}' 2>/dev/null
+      tmux list-windows -a -F '#{window_id} #{window_name}' 2>/dev/null
+    } | awk -v w="$ENVOY_BE_WINDOW" '{ id = $1; sub(/^[^ ]+ /, "") } $0 == w { print id; exit }'
+}
 
-    if [ -z "${TMUX:-}" ]; then
-        printf 'bounceEnv must be run from inside tmux\n' >&2
+bounceEnv() {
+    local selected="$1" server frontend shell be_window rex_mode=0
+
+    if [ -z "${TMUX:-}" ] && [ -n "${REX_BLOCK:-}" ]; then
+        rex_mode=1
+        _envoy_check rex fzf jq || return 1
+    elif [ -z "${TMUX:-}" ]; then
+        printf 'bounceEnv must be run from inside tmux or Rex\n' >&2
         return 1
+    else
+        _envoy_check tmux fzf || return 1
     fi
-    _envoy_check tmux fzf || return 1
 
     if [ -n "$selected" ]; then
         # Validate an explicitly passed name up front. Without this a typo is
@@ -179,19 +288,23 @@ bounceEnv() {
         selected=$(_envoy_pick_env) || return 1
     fi
 
+    if [ "$rex_mode" = 1 ]; then
+        _bounceEnv_rex "$selected"
+        return
+    fi
+
     # The nushell tmux path sends keys blind; only its herdr path checks first.
     # Without this you get three opaque "can't find window" errors from tmux.
-    if ! tmux list-windows -t "$ENVOY_BE_SESSION" -F '#{window_name}' 2>/dev/null \
-         | grep -qx -- "$ENVOY_BE_WINDOW"; then
-        printf "Error: no '%s' window in session '%s'.\n" \
-            "$ENVOY_BE_WINDOW" "$ENVOY_BE_SESSION" >&2
+    be_window=$(_envoy_be_window)
+    if [ -z "$be_window" ]; then
+        printf "Error: no '%s' window in any tmux session.\n" "$ENVOY_BE_WINDOW" >&2
         printf "  Run 'startBackEnd' first to create the backend panes.\n" >&2
         return 1
     fi
 
-    server=$(_envoy_be_pane server 1)
-    frontend=$(_envoy_be_pane frontend 2)
-    shell=$(_envoy_be_pane shell 3)
+    server=$(_envoy_be_pane server 1 "$be_window")
+    frontend=$(_envoy_be_pane frontend 2 "$be_window")
+    shell=$(_envoy_be_pane shell 3 "$be_window")
 
     printf 'Switching to: %s\n' "$selected"
 

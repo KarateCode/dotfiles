@@ -1,7 +1,8 @@
 #!/bin/zsh
 #
 # npm-test-concurrent.sh -- run the four test suites side by side in a 2x2 tmux
-# grid. The shell port of scripts/npm-test-concurrent.nu.
+# grid (or a Rex one, when run in Rex outside tmux -- see ntc_rex below). The
+# shell port of scripts/npm-test-concurrent.nu.
 #
 # Replaces `tmuxinator npm-test-concurrent --append`, which the `ntc` alias
 # used to call. That was dead twice over: tmuxinator is a Ruby gem and is not
@@ -68,8 +69,8 @@ SLOT_TOP_RIGHT=client
 SLOT_BOTTOM_RIGHT=lint
 SLOT_BOTTOM_LEFT=shared
 
-if [ -z "${TMUX:-}" ]; then
-    print -u2 "ntc: must be run from inside tmux"
+if [ -z "${TMUX:-}" ] && [ -z "${REX_BLOCK:-}" ]; then
+    print -u2 "ntc: must be run from inside tmux or Rex"
     exit 1
 fi
 
@@ -85,6 +86,58 @@ while :; do
     fi
     dir="${dir%/*}"
 done
+
+# --- Rex --------------------------------------------------------------------
+# Same 2x2 grid, built with the rex CLI. Only when NOT inside tmux: tmux running
+# inside Rex sets both $TMUX and $REX_BLOCK, and keeps the tmux path below.
+#
+# Rex differences: no synchronize-panes, so there is no one-keystroke re-run of
+# all four; and no ntc-slot wrapper (its run state is keyed by tmux window id),
+# so no glyph/ding/notification -- Rex's tab spinner shows the panes are busy.
+ntc_rex() {
+    local created window_id tl tr br bl
+    created=$(rex window new "$WINDOW_NAME" -c "$PWD" --json) || return 1
+    window_id=$(print -r -- "$created" | jq -er '.window_id') || return 1
+    tl=$(print -r -- "$created" | jq -er '.block_ids[0]') || return 1
+    rex api call -s "$tl" session.set_block_label \
+        "$(jq -nc --arg b "$tl" --arg l "$SLOT_TOP_LEFT" '{block_id: $b, label: $l}')" >/dev/null
+
+    # Split the right column off first, then halve each column, so the grid is
+    # H[ V[tl,bl], V[tr,br] ] and each id is known by position, no read-back.
+    tr=$(rex split -b "$tl" --split=right  -c "$PWD" --label "$SLOT_TOP_RIGHT"    --focus=false --json \
+        | jq -er '.block_ids[0]') || return 1
+    br=$(rex split -b "$tr" --split=below  -c "$PWD" --label "$SLOT_BOTTOM_RIGHT" --focus=false --json \
+        | jq -er '.block_ids[0]') || return 1
+    bl=$(rex split -b "$tl" --split=below  -c "$PWD" --label "$SLOT_BOTTOM_LEFT"  --focus=false --json \
+        | jq -er '.block_ids[0]') || return 1
+
+    # Typed into each pane's shell (not run as the pane's program), so a suite
+    # can be stopped with C-c and re-run with up-arrow + Enter, as in tmux.
+    local -a blocks cmds
+    blocks=( "$tl" "$tr" "$bl" "$br" )
+    cmds=( "$CMD_TOP_LEFT" "$CMD_TOP_RIGHT" "$CMD_BOTTOM_LEFT" "$CMD_BOTTOM_RIGHT" )
+    local i
+    for i in {1..4}; do
+        rex send -b "$blocks[i]" "$cmds[i]" && rex send-key -b "$blocks[i]" enter
+    done
+
+    # The new window is already active on the server; make the Mac app show it
+    # too. That is a client action, so it needs Remote Control on in the app --
+    # without it, just say where the grid is.
+    local session_id
+    session_id=$(rex whoami --json | jq -r '.session_id // empty')
+    if [[ -z "$session_id" ]] ||
+       ! rex do session.select session_id="$session_id" window_id="$window_id" >/dev/null 2>&1; then
+        print "ntc: couldn't switch the Rex app to '$WINDOW_NAME' (is Remote Control on?)"
+    fi
+
+    print "Started 4 test panes in '$WINDOW_NAME' (Rex: no synchronize-panes; re-run each pane with up-arrow + Enter)"
+}
+
+if [ -z "${TMUX:-}" ]; then
+    ntc_rex
+    exit $?
+fi
 
 # Build the grid. Panes are tracked by id (%12) rather than by leaving the
 # newly created one active and sending to it implicitly, which is what the

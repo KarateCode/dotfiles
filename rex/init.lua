@@ -153,6 +153,10 @@ rex.bind("alt+6", "client.tab.goto", { index = 6 })
 rex.bind("alt+7", "client.tab.goto", { index = 7 })
 rex.bind("alt+8", "client.tab.goto", { index = 8 })
 rex.bind("alt+9", "client.tab.goto", { index = 9 })
+rex.bind("ctrl+a>s", "session.switch")
+-- Go to Anything; with the experimental New Quick Switcher on, it lists every
+-- session, pane and process -- the closest thing to tmux's choose-tree
+rex.bind("ctrl+a>w", "pane.go_to")
 rex.bind("ctrl+a>shift+r", "session.rename")
 rex.bind("ctrl+a>shift+c", "session.new")
 rex.bind("ctrl+a>shift+k", "session.close")
